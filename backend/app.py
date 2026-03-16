@@ -12,9 +12,14 @@ app = Flask(__name__)
 CORS(app)
 
 BASE_DIR = Path(__file__).resolve().parent
-TIMETABLE_FILE = BASE_DIR / 'timetable_cleaned.json'
-SHIFT_REQUESTS_FILE = BASE_DIR / 'shift_requests.json'
-FRONTEND_DIR = BASE_DIR.parent / 'frontend'
+PROJECT_ROOT = BASE_DIR.parent
+DATA_DIR = PROJECT_ROOT / 'data'
+TEMPLATES_DIR = PROJECT_ROOT / 'templates'
+STATIC_DIR = PROJECT_ROOT / 'static'
+LEGACY_FRONTEND_DIR = PROJECT_ROOT / 'frontend'
+
+TIMETABLE_FILE = DATA_DIR / 'timetable.json' if (DATA_DIR / 'timetable.json').exists() else BASE_DIR / 'timetable_cleaned.json'
+SHIFT_REQUESTS_FILE = DATA_DIR / 'shift_requests.json' if (DATA_DIR / 'shift_requests.json').exists() else BASE_DIR / 'shift_requests.json'
 JWT_SECRET = os.environ.get('SMART_SCHED_JWT_SECRET', 'smart-scheduling-dev-secret-change-me')
 JWT_ALGORITHM = 'HS256'
 JWT_EXP_HOURS = 8
@@ -580,6 +585,9 @@ def load_data():
 def save_data(data):
     safe_data = _ensure_data_shape(data)
 
+    TIMETABLE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    SHIFT_REQUESTS_FILE.parent.mkdir(parents=True, exist_ok=True)
+
     with TIMETABLE_FILE.open('w', encoding='utf-8') as f:
         json.dump(_timetable_to_cleaned_rows(safe_data.get('timetable', [])), f, indent=2)
 
@@ -589,15 +597,32 @@ def save_data(data):
 
 @app.route('/', methods=['GET'])
 def frontend_index():
-    return send_from_directory(FRONTEND_DIR, 'index.html')
+    if (TEMPLATES_DIR / 'index.html').exists():
+        return send_from_directory(TEMPLATES_DIR, 'index.html')
+    if (LEGACY_FRONTEND_DIR / 'index.html').exists():
+        return send_from_directory(LEGACY_FRONTEND_DIR, 'index.html')
+    return jsonify({'error': 'Frontend index not found'}), 404
 
 
 @app.route('/<path:path>', methods=['GET'])
 def frontend_assets(path):
-    # Allow loading CSS/JS/assets directly from the frontend folder.
-    asset = FRONTEND_DIR / path
-    if asset.exists() and asset.is_file():
-        return send_from_directory(FRONTEND_DIR, path)
+    # Serve /static/* assets from the Vercel-style static folder.
+    if path.startswith('static/'):
+        static_rel = path.split('/', 1)[1]
+        asset = STATIC_DIR / static_rel
+        if asset.exists() and asset.is_file():
+            return send_from_directory(STATIC_DIR, static_rel)
+
+    # Serve template pages directly (for routes like /timetable-generator.html).
+    template_file = TEMPLATES_DIR / path
+    if template_file.exists() and template_file.is_file():
+        return send_from_directory(TEMPLATES_DIR, path)
+
+    # Backward-compatible fallback to the legacy frontend folder.
+    legacy_asset = LEGACY_FRONTEND_DIR / path
+    if legacy_asset.exists() and legacy_asset.is_file():
+        return send_from_directory(LEGACY_FRONTEND_DIR, path)
+
     return jsonify({'error': 'Not Found'}), 404
 
 

@@ -1,4 +1,4 @@
-const API_BASE = 'http://127.0.0.1:5000/api';
+const API_BASE = '/api';
 const LIVE_SYNC_INTERVAL_MS = 5000;
 const EMAIL_SERVICE_ID = 'service_g2195kc';
 const EMAIL_TEMPLATE_ID = 'template_v437uoc';
@@ -1740,3 +1740,4 @@ function escapeHtml(value) {
         .replaceAll('"', '&quot;')
         .replaceAll("'", '&#039;');
 }
+
